@@ -25,13 +25,13 @@ function initSupabaseClient() {
       return null;
     }
 
-    // ✅ aqui só valida se você esqueceu de colar (placeholder)
-    if (!SUPABASE_URL || !SUPABASE_ANON_KEY ||
-        SUPABASE_URL.includes("https://tzhaeriqeczeypnihuko.supabase.co") ||
-        SUPABASE_ANON_KEY.includes("sb_publishable_gDN0g8kBRUHFUFi_I44cPg_xny5g_Su")) {
-      console.warn("[Supabase] URL/ANON não configurados no script.js");
-      return null;
-    }
+   // ✅ aqui só valida placeholder (não use sua URL real aqui)
+if (!SUPABASE_URL || !SUPABASE_ANON_KEY ||
+    SUPABASE_URL.includes("COLE_SUA_SUPABASE_URL_AQUI") ||
+    SUPABASE_ANON_KEY.includes("COLE_SUA_SUPABASE_ANON_KEY_AQUI")) {
+  console.warn("[Supabase] URL/ANON não configurados no script.js");
+  return null;
+}
 
     if (!supabaseClient) {
       supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
@@ -1307,4 +1307,5 @@ document.addEventListener("DOMContentLoaded", () => {
 
   quizState.steps = buildStepsForObjective("");
   renderStep();
+
 });
