@@ -53,18 +53,17 @@ function buildSupabaseEventPayload(eventName, extra = {}) {
   return {
     session_id: quizState.sessionId,
     quiz_name: "Quiz E-FIT",
-
     event_name: eventName,
     event_source: "web",
 
-    // ✅ GARANTE step_id correto sempre
-    step_id: (extra.step_id != null ? extra.step_id : (step?.id ?? null)),
-    step_index: (extra.step_index != null ? extra.step_index : (quizState.currentStep + 1)),
+    // ✅ step_id correto sempre
+    step_id: (extra.step_id ?? step?.id ?? null),
+    step_index: (extra.step_index ?? (quizState.currentStep + 1)),
 
-    answer_value: (extra.answer_value != null ? extra.answer_value : null),
-    unidade: (extra.unidade != null ? extra.unidade : (a.unidade ?? null)),
-    objetivo: (extra.objetivo != null ? extra.objetivo : (a.objetivo ?? null)),
-    interesse: (extra.interesse != null ? extra.interesse : (a.interesse ?? null)),
+    answer_value: (extra.answer_value ?? null),
+    unidade: (extra.unidade ?? a.unidade ?? null),
+    objetivo: (extra.objetivo ?? a.objetivo ?? null),
+    interesse: (extra.interesse ?? a.interesse ?? null),
 
     nome: a.nome || null,
     whatsapp: a.whatsapp || null,
