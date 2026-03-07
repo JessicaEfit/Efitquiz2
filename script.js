@@ -25,7 +25,7 @@ function initSupabaseClient() {
       return null;
     }
 
-   // ✅ aqui só valida placeholder (não use sua URL real aqui)
+    // ✅ aqui só valida placeholder (não use sua URL real aqui)
 if (!SUPABASE_URL || !SUPABASE_ANON_KEY ||
     SUPABASE_URL.includes("COLE_SUA_SUPABASE_URL_AQUI") ||
     SUPABASE_ANON_KEY.includes("COLE_SUA_SUPABASE_ANON_KEY_AQUI")) {
@@ -57,13 +57,14 @@ function buildSupabaseEventPayload(eventName, extra = {}) {
     event_name: eventName,
     event_source: "web",
 
-    step_id: extra.step_id ?? step?.id ?? null,
-    step_index: extra.step_index ?? (quizState.currentStep + 1),
+    // ✅ GARANTE step_id correto sempre
+    step_id: (extra.step_id != null ? extra.step_id : (step?.id ?? null)),
+    step_index: (extra.step_index != null ? extra.step_index : (quizState.currentStep + 1)),
 
-    answer_value: extra.answer_value ?? null,
-    unidade: extra.unidade ?? a.unidade ?? null,
-    objetivo: extra.objetivo ?? a.objetivo ?? null,
-    interesse: extra.interesse ?? a.interesse ?? null,
+    answer_value: (extra.answer_value != null ? extra.answer_value : null),
+    unidade: (extra.unidade != null ? extra.unidade : (a.unidade ?? null)),
+    objetivo: (extra.objetivo != null ? extra.objetivo : (a.objetivo ?? null)),
+    interesse: (extra.interesse != null ? extra.interesse : (a.interesse ?? null)),
 
     nome: a.nome || null,
     whatsapp: a.whatsapp || null,
@@ -85,6 +86,7 @@ async function saveQuizEventToSupabase(eventName, extra = {}) {
   if (!client) return;
 
   const payload = buildSupabaseEventPayload(eventName, extra);
+  console.log("[Supabase payload]", eventName, payload.step_id, payload.step_index);
 
   try {
     const { data, error } = await client
@@ -1307,5 +1309,4 @@ document.addEventListener("DOMContentLoaded", () => {
 
   quizState.steps = buildStepsForObjective("");
   renderStep();
-
 });
