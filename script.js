@@ -10,40 +10,7 @@ const WHATSAPP_BY_UNIDADE = {
 const DEFAULT_WHATSAPP = "5511976970921";
 
 // ===============================
-// SUPABASE (FRONT TRACKING)
-// ===============================
-const SUPABASE_URL = "https://tzhaeriqeczeypnihuko.supabase.co";
-const SUPABASE_ANON_KEY = "sb_publishable_gDN0g8kBRUHFUFi_I44cPg_xny5g_Su";
-const SUPABASE_TABLE_EVENTS = "quiz_events";
 
-let supabaseClient = null;
-
-function initSupabaseClient() {
-  try {
-    if (!window.supabase || !window.supabase.createClient) {
-      console.warn("[Supabase] supabase-js não carregou. Veja o index.html.");
-      return null;
-    }
-
-    // ✅ aqui só valida placeholder (não use sua URL real aqui)
-if (!SUPABASE_URL || !SUPABASE_ANON_KEY ||
-    SUPABASE_URL.includes("COLE_SUA_SUPABASE_URL_AQUI") ||
-    SUPABASE_ANON_KEY.includes("COLE_SUA_SUPABASE_ANON_KEY_AQUI")) {
-  console.warn("[Supabase] URL/ANON não configurados no script.js");
-  return null;
-}
-
-    if (!supabaseClient) {
-      supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-      console.log("[Supabase] client inicializado ✅");
-    }
-
-    return supabaseClient;
-  } catch (err) {
-    console.warn("[Supabase] erro init client:", err);
-    return null;
-  }
-}
 
 function buildSupabaseEventPayload(eventName, extra = {}) {
   const step = getCurrentStep();
@@ -1309,3 +1276,4 @@ document.addEventListener("DOMContentLoaded", () => {
   quizState.steps = buildStepsForObjective("");
   renderStep();
 });
+
