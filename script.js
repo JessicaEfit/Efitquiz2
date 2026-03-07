@@ -3,15 +3,53 @@
 // ===============================
 const META_PIXEL_ID = "1248570742456849";
 
+// ===============================
+// SUPABASE (FRONT TRACKING)
+// ===============================
+const SUPABASE_URL = "https://tzhaeriqeczeypnihuko.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_gDN0g8kBRUHFUFi_I44cPg_xny5g_Su";
+const SUPABASE_TABLE_EVENTS = "quiz_events";
+
+let supabaseClient = null;
+
+function initSupabaseClient() {
+  try {
+    if (!window.supabase || !window.supabase.createClient) {
+      console.warn("Supabase JS não carregado.");
+      return null;
+    }
+
+    if (
+      !SUPABASE_URL ||
+      !SUPABASE_ANON_KEY ||
+      SUPABASE_URL.includes("COLE_SUA_SUPABASE_URL_AQUI") ||
+      SUPABASE_ANON_KEY.includes("COLE_SUA_SUPABASE_ANON_KEY_AQUI")
+    ) {
+      console.warn("Supabase não configurado ainda (URL/ANON KEY).");
+      return null;
+    }
+
+    if (!supabaseClient) {
+      supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    }
+
+    return supabaseClient;
+  } catch (err) {
+    console.warn("Falha ao iniciar Supabase client:", err);
+    return null;
+  }
+}
+
 const WHATSAPP_BY_UNIDADE = {
-  "São Caetano": "5511976970921", // troque depois
-  "Tatuapé": "5511976970921"      // troque depois
+  "São Caetano": "5511976970921",
+  "Tatuapé": "5511976970921"
 };
+
 const DEFAULT_WHATSAPP = "5511976970921";
 
 // ===============================
-
-
+// BUILD PAYLOAD SUPABASE
+// ===============================
 function buildSupabaseEventPayload(eventName, extra = {}) {
   const step = getCurrentStep();
   const a = quizState.answers || {};
@@ -23,14 +61,13 @@ function buildSupabaseEventPayload(eventName, extra = {}) {
     event_name: eventName,
     event_source: "web",
 
-    // ✅ step_id correto sempre
-    step_id: (extra.step_id ?? step?.id ?? null),
-    step_index: (extra.step_index ?? (quizState.currentStep + 1)),
+    step_id: extra.step_id ?? step?.id ?? null,
+    step_index: extra.step_index ?? (quizState.currentStep + 1),
 
-    answer_value: (extra.answer_value ?? null),
-    unidade: (extra.unidade ?? a.unidade ?? null),
-    objetivo: (extra.objetivo ?? a.objetivo ?? null),
-    interesse: (extra.interesse ?? a.interesse ?? null),
+    answer_value: extra.answer_value ?? null,
+    unidade: extra.unidade ?? a.unidade ?? null,
+    objetivo: extra.objetivo ?? a.objetivo ?? null,
+    interesse: extra.interesse ?? a.interesse ?? null,
 
     nome: a.nome || null,
     whatsapp: a.whatsapp || null,
@@ -71,17 +108,17 @@ async function saveQuizEventToSupabase(eventName, extra = {}) {
   }
 }
 
-// Slides do carrossel (na raiz)
+// Slides do carrossel
 const METODO_SLIDES = [
   "./metodo-1.jpg",
   "./metodo-2.jpg",
   "./metodo-3.jpg",
   "./metodo-4.jpg",
   "./metodo-5.jpg",
-  "./metodo-6.jpg",
+  "./metodo-6.jpg"
 ];
 
-// Copy fixa (sempre em todos os resultados)
+// Copy fixa do resultado
 const FIXED_PROMISE_TITLE = "Treino E-FIT: resultado com eficiência";
 const FIXED_PROMISE_TEXT =
   "Em apenas 25 minutos, a eletroestimulação (EMS) ativa profundamente os músculos, intensifica o treino e otimiza o seu tempo, trabalhando força, resistência e definição de forma eficiente.\n\n" +
@@ -100,6 +137,7 @@ function getUTMsFromUrl() {
     utm_term: params.get("utm_term") || ""
   };
 }
+
 function getStoredUTMs() {
   try {
     const raw = sessionStorage.getItem("efit_quiz_utms");
@@ -110,20 +148,28 @@ function getStoredUTMs() {
     return null;
   }
 }
+
 function saveUTMsToSession(utms) {
   try {
     sessionStorage.setItem("efit_quiz_utms", JSON.stringify(utms));
   } catch {}
 }
+
 function resolveUTMs() {
   const fromUrl = getUTMsFromUrl();
   const hasAny = Object.values(fromUrl).some(Boolean);
+
   if (hasAny) {
     saveUTMsToSession(fromUrl);
     return fromUrl;
   }
+
   return getStoredUTMs() || {
-    utm_source: "", utm_medium: "", utm_campaign: "", utm_content: "", utm_term: ""
+    utm_source: "",
+    utm_medium: "",
+    utm_campaign: "",
+    utm_content: "",
+    utm_term: ""
   };
 }
 
@@ -134,21 +180,20 @@ const quizState = {
   currentStep: 0,
   sessionId: getOrCreateSessionId(),
   utms: resolveUTMs(),
-  meta: { started: false, completed: false },
-  // novo: funil dinâmico (construído após escolher objetivo)
+  meta: {
+    started: false,
+    completed: false
+  },
   steps: [],
   answers: {
     objetivo: "",
-    // emagrecimento
     altura_cm: "",
     peso_kg: "",
     idade: "",
-    // outros objetivos (genéricos por enquanto)
     rotina: "",
     dificuldade: "",
     dor_intensidade: "",
     tempo_parado: "",
-    // comuns
     unidade: "",
     horario: "",
     interesse: "",
@@ -173,24 +218,43 @@ const ui = {
 // ===============================
 function escapeHtml(str = "") {
   return String(str)
-    .replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;").replaceAll("'", "&#039;");
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#039;");
 }
-function sanitizePhone(value = "") { return String(value).replace(/\D/g, ""); }
-function sanitizeEmail(value = "") { return String(value).trim().toLowerCase(); }
-function normalizeName(value = "") { return String(value).trim(); }
+
+function sanitizePhone(value = "") {
+  return String(value).replace(/\D/g, "");
+}
+
+function sanitizeEmail(value = "") {
+  return String(value).trim().toLowerCase();
+}
+
+function normalizeName(value = "") {
+  return String(value).trim();
+}
+
 function getFirstName(value = "") {
   return normalizeName(value).split(/\s+/).filter(Boolean)[0] || "";
 }
-function isValidName(name) { return typeof name === "string" && name.trim().length >= 2; }
+
+function isValidName(name) {
+  return typeof name === "string" && name.trim().length >= 2;
+}
+
 function isValidPhone(phone) {
   const digits = sanitizePhone(phone);
   return digits.length >= 10 && digits.length <= 13;
 }
+
 function isValidEmail(email) {
   const v = sanitizeEmail(email);
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
 }
+
 function isValidNumber(v, min, max) {
   const n = Number(String(v).replace(",", "."));
   if (!Number.isFinite(n)) return false;
@@ -198,13 +262,16 @@ function isValidNumber(v, min, max) {
   if (max != null && n > max) return false;
   return true;
 }
+
 function getOrCreateSessionId() {
   const key = "efit_quiz_session_id";
   let id = sessionStorage.getItem(key);
+
   if (!id) {
     id = `efit_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
     sessionStorage.setItem(key, id);
   }
+
   return id;
 }
 
@@ -221,11 +288,12 @@ function withUTMs(params = {}) {
 }
 
 // ===============================
-// META PIXEL (TRACKING + ADV MATCH)
+// META PIXEL
 // ===============================
 function hasFbq() {
   return typeof window !== "undefined" && typeof window.fbq === "function";
 }
+
 function buildAdvancedMatchingPayload() {
   const nome = normalizeName(quizState.answers.nome);
   const whatsappDigits = sanitizePhone(quizState.answers.whatsapp);
@@ -240,26 +308,43 @@ function buildAdvancedMatchingPayload() {
 
   return payload;
 }
+
 function applyAdvancedMatching() {
   if (!hasFbq()) return;
   try {
     window.fbq("init", META_PIXEL_ID, buildAdvancedMatchingPayload());
   } catch {}
 }
+
 function trackCustom(eventName, params = {}) {
   if (!hasFbq()) return;
-  try { window.fbq("trackCustom", eventName, withUTMs(params)); } catch {}
+  try {
+    window.fbq("trackCustom", eventName, withUTMs(params));
+  } catch {}
 }
+
 function trackStandard(eventName, params = {}) {
   if (!hasFbq()) return;
-  try { window.fbq("track", eventName, withUTMs(params)); } catch {}
+  try {
+    window.fbq("track", eventName, withUTMs(params));
+  } catch {}
 }
 
 function trackQuizStartOnce() {
   if (quizState.meta.started) return;
   quizState.meta.started = true;
-  trackCustom("QuizStart", { quiz_name: "Quiz E-FIT", session_id: quizState.sessionId });
+
+  trackCustom("QuizStart", {
+    quiz_name: "Quiz E-FIT",
+    session_id: quizState.sessionId
+  });
+
+  saveQuizEventToSupabase("QuizStart", {
+    step_id: getCurrentStep()?.id || "intro",
+    step_index: quizState.currentStep + 1
+  });
 }
+
 function trackStepView(step) {
   if (!step) return;
 
@@ -271,12 +356,12 @@ function trackStepView(step) {
     step_index: quizState.currentStep + 1
   });
 
-  // ✅ Supabase
   saveQuizEventToSupabase("QuizStepView", {
     step_id: step.id,
     step_index: quizState.currentStep + 1
   });
 }
+
 function trackAnswer(step, value) {
   if (!step) return;
 
@@ -290,7 +375,6 @@ function trackAnswer(step, value) {
     unidade: quizState.answers.unidade || ""
   });
 
-  // ✅ Supabase
   saveQuizEventToSupabase("QuizAnswer", {
     step_id: step.id,
     step_index: quizState.currentStep + 1,
@@ -299,6 +383,7 @@ function trackAnswer(step, value) {
     objetivo: quizState.answers.objetivo || null
   });
 }
+
 function trackQuizCompleteOnce() {
   if (quizState.meta.completed) return;
   quizState.meta.completed = true;
@@ -311,7 +396,6 @@ function trackQuizCompleteOnce() {
     interesse: quizState.answers.interesse || ""
   });
 
-  // ✅ Supabase
   saveQuizEventToSupabase("QuizComplete", {
     unidade: quizState.answers.unidade || null,
     objetivo: quizState.answers.objetivo || null,
@@ -320,10 +404,9 @@ function trackQuizCompleteOnce() {
 }
 
 // ===============================
-// FUNIL NOVO (dinâmico por objetivo)
+// FUNIL DINÂMICO
 // ===============================
 function buildStepsForObjective(obj) {
-  // base: hook + objetivo + perguntas específicas + carrossel + resultado + consentimento + captura final
   const baseStart = [
     {
       id: "intro",
@@ -445,7 +528,7 @@ function buildStepsForObjective(obj) {
         field: "dificuldade",
         options: [
           { value: "Mais energia", text: "Mais energia no dia a dia", emoji: "🔋" },
-          { value: "Resistência", text: "Resistência/condicionamento", emoji: "🔥" },
+          { value: "Resistência", text: "Resistência / condicionamento", emoji: "🔥" },
           { value: "Fôlego", text: "Fôlego", emoji: "🌬️" }
         ]
       }
@@ -520,31 +603,31 @@ function buildStepsForObjective(obj) {
       helper: "Deslize para ver os slides e toque em continuar."
     },
     {
-  id: "unidade",
-  type: "options",
-  label: "📍 UNIDADE",
-  title: "Se você fosse começar, qual unidade escolheria?",
-  subtitle: "Só para adaptar sua recomendação. Sem compromisso.",
-  field: "unidade",
-  options: [
-    { value: "São Caetano", text: "São Caetano", emoji: "🏙️" },
-    { value: "Tatuapé", text: "Tatuapé", emoji: "📍" }
-  ]
-},
+      id: "unidade",
+      type: "options",
+      label: "📍 UNIDADE",
+      title: "Se você fosse começar, qual unidade escolheria?",
+      subtitle: "Só para adaptar sua recomendação. Sem compromisso.",
+      field: "unidade",
+      options: [
+        { value: "São Caetano", text: "São Caetano", emoji: "🏙️" },
+        { value: "Tatuapé", text: "Tatuapé", emoji: "📍" }
+      ]
+    },
     {
-  id: "horario",
-  type: "options",
-  label: "🕒 HORÁRIO",
-  title: "Se você fosse começar, qual horário seria mais confortável?",
-  subtitle: "Isso ajuda a indicar um plano mais realista para a sua rotina.",
-  field: "horario",
-  options: [
-    { value: "Manhã", text: "Manhã", emoji: "🌅" },
-    { value: "Tarde", text: "Tarde", emoji: "🌤️" },
-    { value: "Noite", text: "Noite", emoji: "🌙" },
-    { value: "Sábado", text: "Sábado", emoji: "📅" }
-  ]
-},
+      id: "horario",
+      type: "options",
+      label: "🕒 HORÁRIO",
+      title: "Se você fosse começar, qual horário seria mais confortável?",
+      subtitle: "Isso ajuda a indicar um plano mais realista para a sua rotina.",
+      field: "horario",
+      options: [
+        { value: "Manhã", text: "Manhã", emoji: "🌅" },
+        { value: "Tarde", text: "Tarde", emoji: "🌤️" },
+        { value: "Noite", text: "Noite", emoji: "🌙" },
+        { value: "Sábado", text: "Sábado", emoji: "📅" }
+      ]
+    },
     {
       id: "resultado_avaliacao",
       type: "result_preview",
@@ -609,7 +692,6 @@ function buildStepsForObjective(obj) {
     }
   ];
 
-  // Se ainda não escolheu objetivo (primeiro load)
   if (!obj) return baseStart;
 
   return [...baseStart, ...specific, ...commonMid, ...captureTail];
@@ -618,12 +700,15 @@ function buildStepsForObjective(obj) {
 // ===============================
 // PROGRESSO
 // ===============================
-function getSteps() { return quizState.steps; }
+function getSteps() {
+  return quizState.steps;
+}
 
 function getProgressCount() {
   const steps = getSteps();
   return steps.length;
 }
+
 function updateProgress() {
   const steps = getSteps();
   const total = steps.length || 1;
@@ -641,14 +726,21 @@ function getWhatsappNumberByUnidade() {
   const unidade = quizState.answers.unidade;
   return WHATSAPP_BY_UNIDADE[unidade] || DEFAULT_WHATSAPP;
 }
+
 function buildWhatsappMessage() {
   const a = quizState.answers;
   const nome = a.nome?.trim() || "Lead";
 
-  // incluir dados específicos se emagrecimento
   let extra = "";
+
   if (a.objetivo === "Emagrecimento") {
     extra = `\n• Altura: ${a.altura_cm || "-"} cm\n• Peso: ${a.peso_kg || "-"} kg\n• Idade: ${a.idade || "-"}`;
+  } else if (a.tempo_parado) {
+    extra = `\n• Tempo parado: ${a.tempo_parado || "-"}`;
+  } else if (a.dor_intensidade) {
+    extra = `\n• Intensidade do incômodo: ${a.dor_intensidade || "-"}`;
+  } else if (a.rotina || a.dificuldade) {
+    extra = `\n• Rotina atual: ${a.rotina || "-"}\n• Principal ponto: ${a.dificuldade || "-"}`;
   }
 
   return `Olá! Vim pelo Quiz da E-FIT e quero atendimento.
@@ -666,6 +758,7 @@ function buildWhatsappMessage() {
 
 Quero seguir com o atendimento, por favor.`;
 }
+
 function getWhatsappUrl() {
   const text = encodeURIComponent(buildWhatsappMessage());
   const phone = getWhatsappNumberByUnidade();
@@ -700,7 +793,6 @@ function trackLeadAndOpenWhatsApp(url) {
     session_id: quizState.sessionId
   });
 
-  // ✅ Supabase
   saveQuizEventToSupabase("Lead", {
     unidade,
     objetivo,
@@ -726,9 +818,11 @@ function trackLeadAndOpenWhatsApp(url) {
 function calcBMI(alturaCm, pesoKg) {
   const h = Number(alturaCm) / 100;
   const w = Number(pesoKg);
+
   if (!Number.isFinite(h) || !Number.isFinite(w) || h <= 0) return null;
   return w / (h * h);
 }
+
 function bmiLabel(bmi) {
   if (bmi == null) return { label: "Indicativo", note: "Dados insuficientes." };
   if (bmi < 18.5) return { label: "Abaixo do recomendado", note: "Um ajuste de estratégia pode ajudar." };
@@ -736,15 +830,16 @@ function bmiLabel(bmi) {
   if (bmi < 30) return { label: "Acima do recomendado", note: "Há espaço para reduzir medidas com constância." };
   return { label: "Atenção ao perfil", note: "Um plano eficiente pode ajudar com segurança e acompanhamento." };
 }
+
 function bmiToPercent(bmi) {
-  // mapeia 16..35 para 0..100 (limitado)
-  const min = 16, max = 35;
+  const min = 16;
+  const max = 35;
   const v = Math.max(min, Math.min(max, bmi || min));
   return ((v - min) / (max - min)) * 100;
 }
 
 // ===============================
-// RENDER (transições)
+// RENDER / TRANSIÇÃO
 // ===============================
 function transitionContent(renderFn) {
   const container = ui.questionContainer;
@@ -753,6 +848,7 @@ function transitionContent(renderFn) {
 
   requestAnimationFrame(() => {
     container.classList.add("fade-exit-active");
+
     setTimeout(() => {
       renderFn();
       container.classList.remove("fade-exit", "fade-exit-active");
@@ -783,13 +879,12 @@ function renderStep() {
     else if (step.type.startsWith("input_")) renderInputStep(step);
   });
 
-  // tracking
   trackStepView(step);
 }
 
 function renderInfoStep(step) {
   const bulletsHtml = (step.content?.bullets || [])
-    .map(item => `<div class="info-bullet">• ${escapeHtml(item)}</div>`)
+    .map((item) => `<div class="info-bullet">• ${escapeHtml(item)}</div>`)
     .join("");
 
   ui.questionContainer.innerHTML = `
@@ -819,12 +914,14 @@ function renderInfoStep(step) {
 function renderOptionsStep(step) {
   const currentValue = quizState.answers[step.field] || "";
 
-  const optionsHtml = step.options.map(opt => `
-    <button class="option-btn ${currentValue === opt.value ? "selected" : ""}" data-value="${escapeHtml(opt.value)}">
-      <span class="option-emoji">${escapeHtml(opt.emoji || "•")}</span>
-      <span>${escapeHtml(opt.text)}</span>
-    </button>
-  `).join("");
+  const optionsHtml = step.options
+    .map((opt) => `
+      <button class="option-btn ${currentValue === opt.value ? "selected" : ""}" data-value="${escapeHtml(opt.value)}">
+        <span class="option-emoji">${escapeHtml(opt.emoji || "•")}</span>
+        <span>${escapeHtml(opt.text)}</span>
+      </button>
+    `)
+    .join("");
 
   ui.questionContainer.innerHTML = `
     <div class="question-badge">${escapeHtml(step.label || "📋 PERGUNTA")}</div>
@@ -838,28 +935,25 @@ function renderOptionsStep(step) {
     </div>
   `;
 
-  document.querySelectorAll(".option-btn").forEach(btn => {
+  document.querySelectorAll(".option-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       trackQuizStartOnce();
+
       const value = btn.getAttribute("data-value");
       if (!value) return;
 
-      document.querySelectorAll(".option-btn").forEach(b => b.classList.remove("selected"));
+      document.querySelectorAll(".option-btn").forEach((b) => b.classList.remove("selected"));
       btn.classList.add("selected");
 
       quizState.answers[step.field] = value;
       trackAnswer(step, value);
 
-      // se escolheu objetivo, reconstruir funil específico
       if (step.id === "objetivo") {
         quizState.steps = buildStepsForObjective(value);
       }
 
-      // se escolheu interesse "Agora não", pular captura e ir pro final (sem CTA)
       if (step.id === "interesse" && value === "Agora não") {
-        // pula para final com mensagem sem whatsapp
-        // vamos pular para o resultado_final, mas sem forçar coleta
-        const targetIndex = quizState.steps.findIndex(s => s.id === "resultado_final");
+        const targetIndex = quizState.steps.findIndex((s) => s.id === "resultado_final");
         if (targetIndex >= 0) {
           setTimeout(() => {
             quizState.currentStep = targetIndex;
@@ -881,9 +975,19 @@ function renderInputStep(step) {
 
   let inputType = "text";
   let inputMode = "text";
-  if (step.type === "input_number") { inputType = "text"; inputMode = "numeric"; }
-  if (step.type === "input_phone") { inputType = "text"; inputMode = "tel"; }
-  if (step.type === "input_email") { inputType = "email"; inputMode = "email"; }
+
+  if (step.type === "input_number") {
+    inputType = "text";
+    inputMode = "numeric";
+  }
+  if (step.type === "input_phone") {
+    inputType = "text";
+    inputMode = "tel";
+  }
+  if (step.type === "input_email") {
+    inputType = "email";
+    inputMode = "email";
+  }
 
   ui.questionContainer.innerHTML = `
     <div class="question-badge">${escapeHtml(step.label || "📋 PERGUNTA")}</div>
@@ -937,22 +1041,26 @@ function renderInputStep(step) {
           return out;
         });
       }
+
       e.target.value = digits;
     });
   }
 
   input?.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") { e.preventDefault(); btnNext?.click(); }
+    if (e.key === "Enter") {
+      e.preventDefault();
+      btnNext?.click();
+    }
   });
 
   btnBack?.addEventListener("click", () => goBack());
+
   btnNext?.addEventListener("click", () => {
     trackQuizStartOnce();
 
     const raw = (input?.value || "").trim();
     let value = raw;
 
-    // opcional e-mail
     if (step.type === "input_email" && step.optional && !raw) {
       quizState.answers[step.field] = "";
       trackAnswer(step, "skipped");
@@ -1008,21 +1116,24 @@ function renderInputStep(step) {
 }
 
 function renderCarouselStep(step) {
-  // tracking adicional opcional
   saveQuizEventToSupabase("EducationView", {
-  step_id: step.id,
-  step_index: quizState.currentStep + 1
-});
+    step_id: step.id,
+    step_index: quizState.currentStep + 1
+  });
 
-  const slidesHtml = METODO_SLIDES.map((src, idx) => `
-    <div class="ig-slide ${idx === 0 ? "active" : ""}" data-idx="${idx}">
-      <img src="${src}" alt="Método E-FIT ${idx + 1}" />
-    </div>
-  `).join("");
+  const slidesHtml = METODO_SLIDES
+    .map(
+      (src, idx) => `
+        <div class="ig-slide ${idx === 0 ? "active" : ""}" data-idx="${idx}">
+          <img src="${src}" alt="Método E-FIT ${idx + 1}" />
+        </div>
+      `
+    )
+    .join("");
 
-  const dotsHtml = METODO_SLIDES.map((_, idx) => `
-    <div class="ig-dot ${idx === 0 ? "active" : ""}" data-idx="${idx}"></div>
-  `).join("");
+  const dotsHtml = METODO_SLIDES
+    .map((_, idx) => `<div class="ig-dot ${idx === 0 ? "active" : ""}" data-idx="${idx}"></div>`)
+    .join("");
 
   ui.questionContainer.innerHTML = `
     <div class="question-badge">${escapeHtml(step.label)}</div>
@@ -1063,8 +1174,8 @@ function renderCarouselStep(step) {
 
   function setActive(i, reason = "nav") {
     active = (i + total) % total;
-    slides.forEach(s => s.classList.remove("active"));
-    dots.forEach(d => d.classList.remove("active"));
+    slides.forEach((s) => s.classList.remove("active"));
+    dots.forEach((d) => d.classList.remove("active"));
     slides[active].classList.add("active");
     dots[active].classList.add("active");
     counter.textContent = `${active + 1}/${total}`;
@@ -1076,30 +1187,44 @@ function renderCarouselStep(step) {
       slide_total: total,
       reason
     });
+
+    saveQuizEventToSupabase("EducationSlideView", {
+      step_id: step.id,
+      step_index: quizState.currentStep + 1,
+      answer_value: `slide_${active + 1}_${reason}`
+    });
   }
 
   document.getElementById("igPrev")?.addEventListener("click", () => setActive(active - 1, "prev"));
   document.getElementById("igNext")?.addEventListener("click", () => setActive(active + 1, "next"));
-  dots.forEach(d => d.addEventListener("click", () => setActive(Number(d.dataset.idx || 0), "dot")));
+  dots.forEach((d) => d.addEventListener("click", () => setActive(Number(d.dataset.idx || 0), "dot")));
 
-  // swipe mobile
   let startX = 0;
   let dragging = false;
 
-  viewport?.addEventListener("touchstart", (e) => {
-    dragging = true;
-    startX = e.touches[0].clientX;
-  }, { passive: true });
+  viewport?.addEventListener(
+    "touchstart",
+    (e) => {
+      dragging = true;
+      startX = e.touches[0].clientX;
+    },
+    { passive: true }
+  );
 
-  viewport?.addEventListener("touchend", (e) => {
-    if (!dragging) return;
-    dragging = false;
-    const endX = e.changedTouches[0].clientX;
-    const diff = endX - startX;
-    if (Math.abs(diff) < 35) return;
-    if (diff < 0) setActive(active + 1, "swipe_next");
-    else setActive(active - 1, "swipe_prev");
-  }, { passive: true });
+  viewport?.addEventListener(
+    "touchend",
+    (e) => {
+      if (!dragging) return;
+      dragging = false;
+      const endX = e.changedTouches[0].clientX;
+      const diff = endX - startX;
+      if (Math.abs(diff) < 35) return;
+
+      if (diff < 0) setActive(active + 1, "swipe_next");
+      else setActive(active - 1, "swipe_prev");
+    },
+    { passive: true }
+  );
 
   document.getElementById("btnContinue")?.addEventListener("click", () => {
     trackAnswer(step, "continue");
@@ -1112,7 +1237,6 @@ function renderCarouselStep(step) {
 function renderResultPreview(step) {
   const a = quizState.answers;
 
-  // montar resultado conforme objetivo
   let title = "";
   let note = "";
   let percent = 50;
@@ -1124,9 +1248,9 @@ function renderResultPreview(step) {
     note = info.note + (bmi ? ` (IMC aprox.: ${bmi.toFixed(1)})` : "");
     percent = bmiToPercent(bmi);
   } else {
-    // score simples por objetivo (placeholder)
     title = `Recomendação inicial para: ${a.objetivo || "seu objetivo"}`;
-    note = "Com base nas suas respostas, o melhor caminho é começar com consistência e acompanhamento, ajustando o treino ao seu momento.";
+    note =
+      "Com base nas suas respostas, o melhor caminho é começar com consistência e acompanhamento, ajustando o treino ao seu momento.";
     percent = 62;
   }
 
@@ -1142,6 +1266,7 @@ function renderResultPreview(step) {
       <div class="meter-bar">
         <div class="meter-pin" style="left:${Math.max(2, Math.min(98, percent))}%;"></div>
       </div>
+
       <div class="meter-labels">
         <span>Mais atenção</span>
         <span>Saudável</span>
@@ -1170,11 +1295,9 @@ function renderResultPreview(step) {
 function renderFinalCTA(step) {
   ui.helperText.textContent = "Pronto. Clique para falar com a atendente.";
 
-  // se o interesse for "Agora não", não mostra CTA forte
   const a = quizState.answers;
   const waUrl = getWhatsappUrl();
 
-  // marca conclusão do funil
   trackQuizCompleteOnce();
   applyAdvancedMatching();
 
@@ -1193,6 +1316,10 @@ function renderFinalCTA(step) {
           <div><strong>Peso:</strong> ${escapeHtml(a.peso_kg || "-")} kg</div>
           <div><strong>Idade:</strong> ${escapeHtml(a.idade || "-")}</div>
         ` : ""}
+        ${a.rotina ? `<div><strong>Rotina atual:</strong> ${escapeHtml(a.rotina)}</div>` : ""}
+        ${a.dificuldade ? `<div><strong>Ponto principal:</strong> ${escapeHtml(a.dificuldade)}</div>` : ""}
+        ${a.dor_intensidade ? `<div><strong>Intensidade da dor:</strong> ${escapeHtml(a.dor_intensidade)}</div>` : ""}
+        ${a.tempo_parado ? `<div><strong>Tempo parado:</strong> ${escapeHtml(a.tempo_parado)}</div>` : ""}
         <div><strong>Unidade:</strong> ${escapeHtml(a.unidade || "-")}</div>
         <div><strong>Horário preferido:</strong> ${escapeHtml(a.horario || "-")}</div>
         <div><strong>Interesse:</strong> ${escapeHtml(a.interesse || "-")}</div>
@@ -1201,7 +1328,9 @@ function renderFinalCTA(step) {
         <div><strong>E-mail:</strong> ${escapeHtml(a.email || "-")}</div>
       </div>
 
-      ${showCTA ? `
+      ${
+        showCTA
+          ? `
         <p style="margin-top:10px;">Clique abaixo para falar com a <strong>Atendente E-FIT</strong> da unidade <strong>${escapeHtml(a.unidade || "selecionada")}</strong>.</p>
         <div class="cta-buttons">
           <a class="btn-whatsapp" href="${waUrl}" id="btnWhatsappCTA" target="_blank" rel="noopener noreferrer">
@@ -1209,12 +1338,14 @@ function renderFinalCTA(step) {
           </a>
           <a class="btn-restart" href="#" id="btnRestart">Refazer avaliação</a>
         </div>
-      ` : `
+      `
+          : `
         <p style="margin-top:10px;">Sem problemas. Se quiser, você pode refazer a avaliação quando quiser.</p>
         <div class="cta-buttons">
           <a class="btn-restart" href="#" id="btnRestart">Refazer avaliação</a>
         </div>
-      `}
+      `
+      }
     </div>
   `;
 
@@ -1239,13 +1370,17 @@ function goNext() {
     renderStep();
   }
 }
+
 function goBack() {
   if (quizState.currentStep > 0) {
     quizState.currentStep -= 1;
     renderStep();
   }
 }
+
 function resetQuiz() {
+  sessionStorage.removeItem("efit_quiz_session_id");
+
   quizState.currentStep = 0;
   quizState.meta.started = false;
   quizState.meta.completed = false;
@@ -1253,13 +1388,21 @@ function resetQuiz() {
   quizState.utms = resolveUTMs();
   quizState.answers = {
     objetivo: "",
-    altura_cm: "", peso_kg: "", idade: "",
-    rotina: "", dificuldade: "", dor_intensidade: "", tempo_parado: "",
-    unidade: "", horario: "", interesse: "",
-    nome: "", whatsapp: "", email: ""
+    altura_cm: "",
+    peso_kg: "",
+    idade: "",
+    rotina: "",
+    dificuldade: "",
+    dor_intensidade: "",
+    tempo_parado: "",
+    unidade: "",
+    horario: "",
+    interesse: "",
+    nome: "",
+    whatsapp: "",
+    email: ""
   };
 
-  // volta pro funil inicial (sem objetivo)
   quizState.steps = buildStepsForObjective("");
   renderStep();
 }
@@ -1276,4 +1419,3 @@ document.addEventListener("DOMContentLoaded", () => {
   quizState.steps = buildStepsForObjective("");
   renderStep();
 });
-
