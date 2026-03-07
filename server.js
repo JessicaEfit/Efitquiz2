@@ -1,140 +1,492 @@
 require("dotenv").config();
 
-const http = require("http");
-const fs = require("fs");
+const express = require("express");
 const path = require("path");
 const { createClient } = require("@supabase/supabase-js");
 
+const app = express();
 const PORT = process.env.PORT || 3000;
 
-// ======== CONFIG SUPABASE (BACKEND) ========
-// RECOMENDADO: usar variáveis de ambiente
-const SUPABASE_URL = process.env.SUPABASE_URL || "";
-const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
+// ===============================
+// CONFIG
+// ===============================
+const SUPABASE_URL = process.env.SUPABASE_URL || "https://tzhaeriqeczeypnihuko.supabase.co";
+const SUPABASE_SERVICE_ROLE_KEY =
+  process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || "COLE_SUA_CHAVE_AQUI";
 
-let supabase = null;
-if (SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY) {
-  supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
-  console.log("✅ Supabase backend client iniciado");
-} else {
-  console.warn("⚠️ Supabase backend NÃO configurado (SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY)");
+const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
+
+// ===============================
+// MIDDLEWARES
+// ===============================
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
+app.use(express.static(__dirname));
+
+// ===============================
+// PÁGINAS
+// ===============================
+app.get("/", (req, res) => {
+  res.sendFile(path.join(__dirname, "index.html"));
+});
+
+app.get("/dashboard", (req, res) => {
+  res.sendFile(path.join(__dirname, "dashboard.html"));
+});
+
+// ===============================
+// HELPERS
+// ===============================
+function num(v) {
+  const n = Number(v || 0);
+  return Number.isFinite(n) ? n : 0;
 }
 
-const mimeTypes = {
-  ".html": "text/html; charset=utf-8",
-  ".css": "text/css; charset=utf-8",
-  ".js": "application/javascript; charset=utf-8",
-  ".png": "image/png",
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-  ".webp": "image/webp",
-  ".svg": "image/svg+xml",
-  ".ico": "image/x-icon",
-  ".json": "application/json; charset=utf-8"
-};
-
-function sendJson(res, statusCode, data) {
-  res.writeHead(statusCode, { "Content-Type": "application/json; charset=utf-8" });
-  res.end(JSON.stringify(data));
+function uniqueCount(values) {
+  return new Set((values || []).filter(Boolean)).size;
 }
 
-function sendText(res, statusCode, text) {
-  res.writeHead(statusCode, { "Content-Type": "text/plain; charset=utf-8" });
-  res.end(text);
+function getFirstStepForObjective(objetivo) {
+  if (objetivo === "Emagrecimento") return "altura_cm";
+  if (objetivo === "Fortalecimento") return "rotina";
+  if (objetivo === "Condicionamento") return "rotina";
+  if (objetivo === "Dores/Postura") return "dor_intensidade";
+  if (objetivo === "Retomada") return "tempo_parado";
+  return null;
 }
 
-function sendFile(res, filePath) {
-  fs.readFile(filePath, (err, data) => {
-    if (err) {
-      return sendText(res, 500, "Erro interno ao carregar arquivo.");
-    }
+async function fetchQuizEvents() {
+  const { data, error } = await supabase
+    .from("quiz_events")
+    .select(`
+      session_id,
+      event_name,
+      step_id,
+      step_index,
+      answer_value,
+      unidade,
+      objetivo,
+      interesse,
+      utm_campaign,
+      created_at
+    `)
+    .eq("quiz_name", "Quiz E-FIT")
+    .order("created_at", { ascending: true });
 
-    const ext = path.extname(filePath).toLowerCase();
-    const contentType = mimeTypes[ext] || "application/octet-stream";
-
-    res.writeHead(200, { "Content-Type": contentType });
-    res.end(data);
-  });
-}
-
-async function queryView(viewName) {
-  if (!supabase) {
-    throw new Error("Supabase backend não configurado.");
+  if (error) {
+    throw error;
   }
 
-  const { data, error } = await supabase.from(viewName).select("*");
-  if (error) throw error;
-  return data || [];
+  return Array.isArray(data) ? data : [];
 }
 
-async function handleDashboardApi(req, res, pathname) {
-  try {
-    if (!supabase) {
-      return sendJson(res, 500, { error: "Supabase backend não configurado no servidor." });
+function buildSessionMap(events) {
+  const sessions = new Map();
+
+  for (const ev of events) {
+    const sid = ev.session_id;
+    if (!sid) continue;
+
+    if (!sessions.has(sid)) {
+      sessions.set(sid, {
+        session_id: sid,
+        events: [],
+        started: false,
+        completed: false,
+        lead: false,
+        objetivo: null,
+        unidade: null,
+        utm_campaign: null,
+        interesse: null
+      });
     }
 
-    if (pathname === "/api/dashboard/summary") {
-      const data = await queryView("vw_quiz_funnel_summary");
-      return sendJson(res, 200, data);
+    const s = sessions.get(sid);
+    s.events.push(ev);
+
+    if (ev.event_name === "QuizStart") s.started = true;
+    if (ev.event_name === "QuizComplete") s.completed = true;
+    if (ev.event_name === "Lead" || ev.event_name === "WhatsAppCTA") s.lead = true;
+
+    if (!s.objetivo && ev.objetivo) s.objetivo = ev.objetivo;
+    if (!s.unidade && ev.unidade) s.unidade = ev.unidade;
+    if (!s.utm_campaign && ev.utm_campaign) s.utm_campaign = ev.utm_campaign;
+    if (!s.interesse && ev.interesse) s.interesse = ev.interesse;
+
+    if (!s.objetivo && ev.step_id === "objetivo" && ev.answer_value) {
+      s.objetivo = ev.answer_value;
     }
 
-    if (pathname === "/api/dashboard/steps") {
-      const data = await queryView("vw_quiz_step_dropoff");
-      return sendJson(res, 200, data);
+    if (!s.unidade && ev.step_id === "unidade" && ev.answer_value) {
+      s.unidade = ev.answer_value;
     }
 
-    if (pathname === "/api/dashboard/campaigns") {
-      const data = await queryView("vw_quiz_campaign_performance");
-      return sendJson(res, 200, data);
+    if (!s.interesse && ev.step_id === "interesse" && ev.answer_value) {
+      s.interesse = ev.answer_value;
     }
-
-    if (pathname === "/api/dashboard/units") {
-      const data = await queryView("vw_quiz_unit_performance");
-      return sendJson(res, 200, data);
-    }
-
-    return false;
-  } catch (error) {
-    console.error("Erro API dashboard:", error);
-    return sendJson(res, 500, { error: error.message || "Erro ao consultar dashboard" });
   }
+
+  return sessions;
 }
 
-const server = http.createServer(async (req, res) => {
-  try {
-    const url = new URL(req.url, `http://${req.headers.host}`);
-    let reqPath = url.pathname;
+function getAllRelevantSteps() {
+  return [
+    "intro",
+    "objetivo",
+    "altura_cm",
+    "peso_kg",
+    "idade",
+    "rotina",
+    "dificuldade",
+    "dor_intensidade",
+    "tempo_parado",
+    "carrossel_metodo",
+    "unidade",
+    "horario",
+    "resultado_avaliacao",
+    "interesse",
+    "nome",
+    "whatsapp",
+    "email",
+    "resultado_final"
+  ];
+}
 
-    // ======= Rota amigável do dashboard =======
-    if (reqPath === "/dashboard") {
-      reqPath = "/dashboard.html";
+function getExpectedStepsForSession(session) {
+  const objetivo = session.objetivo;
+  const base = ["intro", "objetivo"];
+
+  if (objetivo === "Emagrecimento") {
+    return [
+      ...base,
+      "altura_cm",
+      "peso_kg",
+      "idade",
+      "carrossel_metodo",
+      "unidade",
+      "horario",
+      "resultado_avaliacao",
+      "interesse",
+      "nome",
+      "whatsapp",
+      "email",
+      "resultado_final"
+    ];
+  }
+
+  if (objetivo === "Fortalecimento") {
+    return [
+      ...base,
+      "rotina",
+      "dificuldade",
+      "carrossel_metodo",
+      "unidade",
+      "horario",
+      "resultado_avaliacao",
+      "interesse",
+      "nome",
+      "whatsapp",
+      "email",
+      "resultado_final"
+    ];
+  }
+
+  if (objetivo === "Condicionamento") {
+    return [
+      ...base,
+      "rotina",
+      "dificuldade",
+      "carrossel_metodo",
+      "unidade",
+      "horario",
+      "resultado_avaliacao",
+      "interesse",
+      "nome",
+      "whatsapp",
+      "email",
+      "resultado_final"
+    ];
+  }
+
+  if (objetivo === "Dores/Postura") {
+    return [
+      ...base,
+      "dor_intensidade",
+      "rotina",
+      "carrossel_metodo",
+      "unidade",
+      "horario",
+      "resultado_avaliacao",
+      "interesse",
+      "nome",
+      "whatsapp",
+      "email",
+      "resultado_final"
+    ];
+  }
+
+  if (objetivo === "Retomada") {
+    return [
+      ...base,
+      "tempo_parado",
+      "dificuldade",
+      "carrossel_metodo",
+      "unidade",
+      "horario",
+      "resultado_avaliacao",
+      "interesse",
+      "nome",
+      "whatsapp",
+      "email",
+      "resultado_final"
+    ];
+  }
+
+  return base;
+}
+
+function buildSummary(events, sessionsMap) {
+  const sessions = Array.from(sessionsMap.values());
+
+  const startedSessions = sessions.filter((s) => s.started);
+  const completedSessions = sessions.filter((s) => s.completed);
+  const leadSessions = sessions.filter((s) => s.lead);
+
+  const totalSessions = startedSessions.length;
+  const completed = completedSessions.length;
+  const leads = leadSessions.length;
+
+  return {
+    sessions_started: totalSessions,
+    quiz_completed: completed,
+    leads,
+    completion_rate: totalSessions ? (completed / totalSessions) * 100 : 0,
+    lead_rate: totalSessions ? (leads / totalSessions) * 100 : 0,
+    total_events: events.length
+  };
+}
+
+function buildStepsData(events, sessionsMap) {
+  const steps = getAllRelevantSteps();
+
+  const stepViewsMap = new Map();
+  const stepAnswersMap = new Map();
+
+  for (const step of steps) {
+    stepViewsMap.set(step, new Set());
+    stepAnswersMap.set(step, new Set());
+  }
+
+  for (const ev of events) {
+    if (!ev.step_id) continue;
+
+    if (!stepViewsMap.has(ev.step_id)) {
+      stepViewsMap.set(ev.step_id, new Set());
+    }
+    if (!stepAnswersMap.has(ev.step_id)) {
+      stepAnswersMap.set(ev.step_id, new Set());
     }
 
-    // ======= APIs do dashboard =======
-    if (reqPath.startsWith("/api/dashboard/")) {
-      const handled = await handleDashboardApi(req, res, reqPath);
-      if (handled !== false) return;
+    if (ev.event_name === "QuizStepView") {
+      stepViewsMap.get(ev.step_id).add(ev.session_id);
     }
 
-    if (reqPath === "/") reqPath = "/index.html";
+    if (
+      ev.event_name === "QuizAnswer" ||
+      ev.event_name === "QuizComplete" ||
+      ev.event_name === "Lead" ||
+      ev.event_name === "WhatsAppCTA"
+    ) {
+      stepAnswersMap.get(ev.step_id).add(ev.session_id);
+    }
+  }
 
-    // Segurança básica
-    const safePath = path.normalize(reqPath).replace(/^(\.\.[/\\])+/, "");
-    const filePath = path.join(__dirname, safePath);
+  const stepRows = [];
 
-    fs.stat(filePath, (err, stats) => {
-      if (err || !stats.isFile()) {
-        return sendText(res, 404, "Arquivo não encontrado.");
+  for (const step of steps) {
+    const views = stepViewsMap.get(step)?.size || 0;
+    const answers = stepAnswersMap.get(step)?.size || 0;
+
+    let expectedSessions = 0;
+
+    for (const session of sessionsMap.values()) {
+      const expectedSteps = getExpectedStepsForSession(session);
+      if (expectedSteps.includes(step)) {
+        expectedSessions += 1;
       }
-      sendFile(res, filePath);
+    }
+
+    const baseline = Math.max(views, expectedSessions);
+    const dropoffs = Math.max(baseline - answers, 0);
+    const dropoffRate = baseline > 0 ? (dropoffs / baseline) * 100 : 0;
+
+    stepRows.push({
+      step_id: step,
+      step_views: views,
+      step_answers: answers,
+      drop_offs: dropoffs,
+      dropoff_rate: dropoffRate
     });
+  }
+
+  return stepRows.filter((row) => row.step_views > 0 || row.step_answers > 0);
+}
+
+function buildGoalsData(sessionsMap) {
+  const grouped = new Map();
+
+  for (const s of sessionsMap.values()) {
+    if (!s.started) continue;
+
+    const key = s.objetivo || "Não identificado";
+
+    if (!grouped.has(key)) {
+      grouped.set(key, {
+        objetivo: key,
+        sessions_started: 0,
+        quiz_completed: 0,
+        leads: 0
+      });
+    }
+
+    const row = grouped.get(key);
+    row.sessions_started += 1;
+    if (s.completed) row.quiz_completed += 1;
+    if (s.lead) row.leads += 1;
+  }
+
+  return Array.from(grouped.values()).sort((a, b) => b.leads - a.leads);
+}
+
+function buildCampaignsData(sessionsMap) {
+  const grouped = new Map();
+
+  for (const s of sessionsMap.values()) {
+    if (!s.started) continue;
+
+    const key = s.utm_campaign || "Sem campanha";
+
+    if (!grouped.has(key)) {
+      grouped.set(key, {
+        utm_campaign: key,
+        sessions_started: 0,
+        quiz_completed: 0,
+        leads: 0
+      });
+    }
+
+    const row = grouped.get(key);
+    row.sessions_started += 1;
+    if (s.completed) row.quiz_completed += 1;
+    if (s.lead) row.leads += 1;
+  }
+
+  return Array.from(grouped.values()).sort((a, b) => b.leads - a.leads);
+}
+
+function buildUnitsData(sessionsMap) {
+  const grouped = new Map();
+
+  for (const s of sessionsMap.values()) {
+    if (!s.started) continue;
+
+    const key = s.unidade || "Sem unidade";
+
+    if (!grouped.has(key)) {
+      grouped.set(key, {
+        unidade: key,
+        sessions_started: 0,
+        quiz_completed: 0,
+        leads: 0
+      });
+    }
+
+    const row = grouped.get(key);
+    row.sessions_started += 1;
+    if (s.completed) row.quiz_completed += 1;
+    if (s.lead) row.leads += 1;
+  }
+
+  return Array.from(grouped.values()).sort((a, b) => b.leads - a.leads);
+}
+
+// ===============================
+// API DASHBOARD
+// ===============================
+app.get("/api/dashboard/summary", async (req, res) => {
+  try {
+    const events = await fetchQuizEvents();
+    const sessionsMap = buildSessionMap(events);
+    const summary = buildSummary(events, sessionsMap);
+    res.json([summary]);
   } catch (error) {
-    console.error("Erro geral no servidor:", error);
-    sendText(res, 500, "Erro no servidor.");
+    console.error("Erro /api/dashboard/summary:", error);
+    res.status(500).json({ error: "Erro ao carregar summary" });
   }
 });
 
-server.listen(PORT, () => {
-  console.log(`✅ Servidor rodando em http://localhost:${PORT}`);
-  console.log(`📊 Dashboard: http://localhost:${PORT}/dashboard`);
+app.get("/api/dashboard/steps", async (req, res) => {
+  try {
+    const events = await fetchQuizEvents();
+    const sessionsMap = buildSessionMap(events);
+    const steps = buildStepsData(events, sessionsMap);
+    res.json(steps);
+  } catch (error) {
+    console.error("Erro /api/dashboard/steps:", error);
+    res.status(500).json({ error: "Erro ao carregar steps" });
+  }
+});
+
+app.get("/api/dashboard/goals", async (req, res) => {
+  try {
+    const events = await fetchQuizEvents();
+    const sessionsMap = buildSessionMap(events);
+    const goals = buildGoalsData(sessionsMap);
+    res.json(goals);
+  } catch (error) {
+    console.error("Erro /api/dashboard/goals:", error);
+    res.status(500).json({ error: "Erro ao carregar goals" });
+  }
+});
+
+app.get("/api/dashboard/campaigns", async (req, res) => {
+  try {
+    const events = await fetchQuizEvents();
+    const sessionsMap = buildSessionMap(events);
+    const campaigns = buildCampaignsData(sessionsMap);
+    res.json(campaigns);
+  } catch (error) {
+    console.error("Erro /api/dashboard/campaigns:", error);
+    res.status(500).json({ error: "Erro ao carregar campaigns" });
+  }
+});
+
+app.get("/api/dashboard/units", async (req, res) => {
+  try {
+    const events = await fetchQuizEvents();
+    const sessionsMap = buildSessionMap(events);
+    const units = buildUnitsData(sessionsMap);
+    res.json(units);
+  } catch (error) {
+    console.error("Erro /api/dashboard/units:", error);
+    res.status(500).json({ error: "Erro ao carregar units" });
+  }
+});
+
+// ===============================
+// HEALTHCHECK
+// ===============================
+app.get("/health", (req, res) => {
+  res.json({
+    ok: true,
+    app: "Quiz E-FIT",
+    timestamp: new Date().toISOString()
+  });
+});
+
+// ===============================
+// START
+// ===============================
+app.listen(PORT, () => {
+  console.log(`Servidor rodando em http://localhost:${PORT}`);
 });
