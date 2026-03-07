@@ -4,41 +4,11 @@
 const META_PIXEL_ID = "1248570742456849";
 
 // ===============================
-// SUPABASE (FRONT TRACKING)
+// TRACKING VIA BACKEND
 // ===============================
-const SUPABASE_URL = "https://tzhaeriqeczeypnihuko.supabase.co";
-const SUPABASE_ANON_KEY = "sb_publishable_gDN0g8kBRUHFUFi_I44cPg_xny5g_Su";
-const SUPABASE_TABLE_EVENTS = "quiz_events";
-
-let supabaseClient = null;
-
-function initSupabaseClient() {
-  try {
-    if (!window.supabase || !window.supabase.createClient) {
-      console.warn("Supabase JS não carregado.");
-      return null;
-    }
-
-    if (
-      !SUPABASE_URL ||
-      !SUPABASE_ANON_KEY ||
-      SUPABASE_URL.includes("COLE_SUA_SUPABASE_URL_AQUI") ||
-      SUPABASE_ANON_KEY.includes("COLE_SUA_SUPABASE_ANON_KEY_AQUI")
-    ) {
-      console.warn("Supabase não configurado ainda (URL/ANON KEY).");
-      return null;
-    }
-
-    if (!supabaseClient) {
-      supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-    }
-
-    return supabaseClient;
-  } catch (err) {
-    console.warn("Falha ao iniciar Supabase client:", err);
-    return null;
-  }
-}
+// O front não grava mais direto no Supabase.
+// Agora os eventos são enviados para /api/quiz-event
+// e o server.js salva usando a service_role.
 
 const WHATSAPP_BY_UNIDADE = {
   "São Caetano": "5511976970921",
@@ -85,26 +55,28 @@ function buildSupabaseEventPayload(eventName, extra = {}) {
 }
 
 async function saveQuizEventToSupabase(eventName, extra = {}) {
-  const client = initSupabaseClient();
-  if (!client) return;
-
   const payload = buildSupabaseEventPayload(eventName, extra);
-  console.log("[Supabase payload]", eventName, payload.step_id, payload.step_index);
+  console.log("[Tracking payload -> backend]", eventName, payload.step_id, payload.step_index);
 
   try {
-    const { data, error } = await client
-      .from(SUPABASE_TABLE_EVENTS)
-      .insert([payload])
-      .select("id");
+    const response = await fetch("/api/quiz-event", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify(payload)
+    });
 
-    if (error) {
-      console.warn(`[Supabase] erro ao inserir ${eventName}:`, error);
+    const result = await response.json().catch(() => ({}));
+
+    if (!response.ok) {
+      console.warn(`[Tracking] erro ao enviar ${eventName} para o backend:`, result);
       return;
     }
 
-    console.log(`[Supabase] inseriu ${eventName} ✅ id=${data?.[0]?.id ?? "?"}`);
+    console.log(`[Tracking] ${eventName} enviado via backend ✅ id=${result?.id ?? "?"}`);
   } catch (err) {
-    console.warn(`[Supabase] falha inesperada ao inserir ${eventName}:`, err);
+    console.warn(`[Tracking] falha inesperada ao enviar ${eventName}:`, err);
   }
 }
 
